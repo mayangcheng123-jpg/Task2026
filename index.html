@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>2026/27 薪俸稅計算機</title>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; padding: 20px; color: #333; }
+        .calc-container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); display: flex; gap: 30px; }
+        .input-section { flex: 1; }
+        .result-section { flex: 1; background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #dee2e6; }
+        h1, h2 { color: #003366; margin-top: 0; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .summary-item { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+        .final-box { margin-top: 20px; padding: 15px; background: #003366; color: white; border-radius: 6px; text-align: center; }
+        .final-amount { font-size: 24px; font-weight: bold; }
+        table { width: 100%; font-size: 12px; border-collapse: collapse; margin: 10px 0; }
+        th, td { border: 1px solid #ddd; padding: 6px; text-align: right; }
+        th { background: #eee; text-align: center; }
+        .note { font-size: 11px; color: #666; margin-top: 10px; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+<div class="calc-container">
+    <div class="input-section">
+        <h2>稅務輸入 (2026/27)</h2>
+        <div class="form-group">
+            <label>年總收入 ($)</label>
+            <input type="number" id="income" value="600000" oninput="runCalc()">
+        </div>
+        
+        <div class="form-group">
+            <label>免稅額類別</label>
+            <select id="marital" onchange="runCalc()">
+                <option value="145000">基本免稅額 ($145,000)</option>
+                <option value="290000">已婚人士免稅額 ($290,000)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>子女數目 (每名 $140,000)</label>
+            <input type="number" id="children" value="0" min="0" oninput="runCalc()">
+        </div>
+
+        <div class="form-group">
+            <label>強積金供款 (上限 $18,000)</label>
+            <input type="number" id="mpf" value="18000" max="18000" oninput="runCalc()">
+        </div>
+
+        <div class="form-group">
+            <label>長者住宿照顧開支 (上限 $110,000)</label>
+            <input type="number" id="elderly" value="0" oninput="runCalc()">
+        </div>
+
+        <div class="form-group">
+            <label>輔助生育服務支出 (上限 $100,000)</label>
+            <input type="number" id="fertility" value="0" oninput="runCalc()">
+        </div>
+
+        <div class="form-group">
+            <label>稅款寬減 (預設待定)</label>
+            <input type="number" id="rebate" value="0" oninput="runCalc()">
+        </div>
+    </div>
+
+    <div class="result-section">
+        <h2>計算摘要</h2>
+        <div class="summary-item">
+            <span>應課稅入息實額:</span>
+            <span id="res-nci">$0</span>
+        </div>
+        
+        <div style="margin-top:15px;">
+            <label>累進稅計算步驟:</label>
+            <table>
+                <thead>
+                    <tr><th>級別</th><th>稅率</th><th>稅款</th></tr>
+                </thead>
+                <tbody id="prog-details"></tbody>
+            </table>
+        </div>
+
+        <div class="summary-item">
+            <span>累進稅總計:</span>
+            <span id="res-prog">$0</span>
+        </div>
+
+        <div class="summary-item">
+            <span>兩級制標準稅率:</span>
+            <span id="res-std">$0</span>
+        </div>
+
+        <div class="final-box">
+            <div>最終應繳稅款</div>
+            <div class="final-amount" id="res-final">$0</div>
+        </div>
+        <p class="note">* 根據法例，系統會自動選取「累進稅」與「標準稅」之較低者徵收。</p>
+    </div>
+</div>
+
+<script>
+    function runCalc() {
+        const inc = parseFloat(document.getElementById('income').value) || 0;
+        const mpf = Math.min(parseFloat(document.getElementById('mpf').value) || 0, 18000);
+        const eld = Math.min(parseFloat(document.getElementById('elderly').value) || 0, 110000);
+        const fer = Math.min(parseFloat(document.getElementById('fertility').value) || 0, 100000);
+        const basic = parseFloat(document.getElementById('marital').value);
+        const child = (parseFloat(document.getElementById('children').value) || 0) * 140000;
+        const rebate = parseFloat(document.getElementById('rebate').value) || 0;
+
+        // 應課稅入息實額 (NCI)
+        const totalDeductions = mpf + eld + fer;
+        const totalAllowances = basic + child;
+        const nci = Math.max(0, inc - totalDeductions - totalAllowances);
+        document.getElementById('res-nci').innerText = '$' + nci.toLocaleString();
+
+        // 1. 累進稅 (2026/27 級段)
+        let tempNci = nci;
+        let progTax = 0;
+        let progHtml = '';
+        const bands = [50000, 50000, 50000, 50000];
+        const rates = [0.02, 0.06, 0.10, 0.14];
+
+        for(let i=0; i<bands.length; i++) {
+            let taxable = Math.min(tempNci, bands[i]);
+            if(taxable > 0) {
+                let tax = taxable * rates[i];
+                progTax += tax;
+                tempNci -= taxable;
+                progHtml += `<tr><td>${i===0?'最初':'其次'} ${bands[i].toLocaleString()}</td><td>${rates[i]*100}%</td><td>$${tax.toLocaleString()}</td></tr>`;
+            }
+        }
+        if(tempNci > 0) {
+            let tax = tempNci * 0.17;
+            progTax += tax;
+            progHtml += `<tr><td>餘額</td><td>17%</td><td>$${tax.toLocaleString()}</td></tr>`;
+        }
+        document.getElementById('prog-details').innerHTML = progHtml || '<tr><td colspan="3">毋須繳稅</td></tr>';
+        document.getElementById('res-prog').innerText = '$' + progTax.toLocaleString();
+
+        // 2. 標準稅 (兩級制)
+        const netIncome = Math.max(0, inc - totalDeductions);
+        let stdTax = 0;
+        if(netIncome <= 5000000) {
+            stdTax = netIncome * 0.15;
+        } else {
+            stdTax = (5000000 * 0.15) + ((netIncome - 5000000) * 0.16);
+        }
+        document.getElementById('res-std').innerText = '$' + stdTax.toLocaleString();
+
+        // 結論：取低者並扣除寬減
+        let final = Math.min(progTax, stdTax);
+        final = Math.max(0, final - rebate);
+        document.getElementById('res-final').innerText = '$' + final.toLocaleString();
+    }
+    runCalc();
+</script>
+
+</body>
+</html>
